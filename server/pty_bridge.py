@@ -17,7 +17,14 @@ def emit(message):
 
 
 def main():
-    config = json.loads(sys.stdin.buffer.readline())
+    # Read exactly the first line: buffered readline could swallow a following resize/input message.
+    config_line = b''
+    while not config_line.endswith(b'\n'):
+        byte = os.read(sys.stdin.fileno(), 1)
+        if not byte:
+            return
+        config_line += byte
+    config = json.loads(config_line)
     master, slave = os.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', config['rows'], config['cols'], 0, 0))
     pid = os.fork()

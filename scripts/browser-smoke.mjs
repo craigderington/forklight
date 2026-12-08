@@ -8,7 +8,7 @@ const session = execFileSync(
   ["session", "id", "--scope", "worktree", "--prefix", "walk-inside-smoke"],
   { encoding: "utf8" },
 ).trim();
-const baseUrl = process.env.BASE_URL || "http://127.0.0.1:5173/";
+const baseUrl = process.env.BASE_URL || "http://127.0.0.1:3400/";
 function browser(...args) {
   const output = execFileSync(
     "agent-browser",

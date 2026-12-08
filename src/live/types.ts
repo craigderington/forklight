@@ -1,4 +1,5 @@
-export type Category = 'process' | 'files' | 'io' | 'memory' | 'network' | 'other';
+export type Category =
+  "process" | "files" | "io" | "memory" | "network" | "other";
 export interface Syscall {
   id: number;
   pid: number;
@@ -10,9 +11,9 @@ export interface Syscall {
   raw: string;
 }
 export type ServerMessage =
-  | { type: 'ready'; available: boolean; reason: string }
-  | { type: 'started'; command: string }
-  | { type: 'terminal'; data: string }
-  | { type: 'events'; events: Syscall[] }
-  | { type: 'exit'; code: number; reason: string }
-  | { type: 'error'; message: string };
+  | { type: "ready"; available: boolean; reason: string }
+  | { type: "started"; command: string }
+  | { type: "terminal"; data: string }
+  | { type: "events"; events: Syscall[] }
+  | { type: "exit"; code: number; reason: string }
+  | { type: "error"; message: string };
