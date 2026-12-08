@@ -1,0 +1,454 @@
+.world-section {
+  margin: 14px 0 24px;
+  border: 1px solid #bfcdbd;
+  border-radius: 8px;
+  background: #fffef8;
+  overflow: hidden;
+}
+.world-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px 22px;
+}
+.world-heading h2 {
+  font:
+    28px Georgia,
+    serif;
+  margin: 7px 0 0;
+}
+.world-heading .eyebrow {
+  font-size: 9px;
+}
+.world-view-controls {
+  display: flex;
+  gap: 8px;
+}
+.world-view-controls button {
+  font-size: 11px;
+  padding: 9px 12px;
+}
+.world-view-controls #world-walk {
+  background: #e6eddb;
+  border-color: #91a580;
+}
+.world-stage-shell {
+  position: relative;
+  background: #081f26;
+  color: #d9ebe7;
+}
+.world-stage {
+  position: relative;
+  height: 540px;
+  overflow: hidden;
+  isolation: isolate;
+}
+.world-stage > canvas {
+  display: block;
+  touch-action: none;
+  outline-offset: -4px !important;
+}
+.world-stage > canvas:focus-visible {
+  outline: 3px solid #f2c77d;
+}
+.world-stage-shell:fullscreen {
+  display: flex;
+  flex-direction: column;
+}
+.world-stage-shell:fullscreen .world-stage {
+  height: 100%;
+  flex: 1;
+}
+.world-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.world-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  background: #0a2630de;
+  border: 1px solid #51737a;
+  border-radius: 4px;
+  padding: 5px 8px;
+  font: 9px/1.4 monospace;
+  box-shadow: 0 2px 12px #06191e50;
+  color: #d6ece9;
+  max-width: 175px;
+  white-space: normal;
+  backdrop-filter: blur(3px);
+}
+.world-label[hidden] {
+  display: none;
+}
+.world-label:hover:not(:disabled) {
+  background: #214951;
+}
+.world-label.zone-kernel {
+  color: #ffda99;
+  border-color: #bfa16c;
+}
+.world-label.zone-memory {
+  color: #c3e3a8;
+  border-color: #7d9d6b;
+}
+.world-label.zone-files,
+.world-label.file-label {
+  color: #ded5ff;
+  border-color: #8d82b5;
+}
+.world-label.process-label {
+  color: #abf0e7;
+  border-color: #5caca7;
+}
+.world-label.pipe-label {
+  color: #b5e5fc;
+  border-color: #4a8caa;
+  font-size: 8px;
+}
+.world-label.zone-terminal {
+  color: #ffe4b6;
+}
+.world-camera-status {
+  position: absolute;
+  top: 15px;
+  left: 18px;
+  right: 18px;
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  pointer-events: none;
+  font: 9px monospace;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #bfd8d8;
+  text-shadow: 0 1px 6px #06191e;
+}
+.world-caption {
+  position: absolute;
+  bottom: 14px;
+  left: 18px;
+  right: 18px;
+  max-width: calc(100% - 185px);
+  background: #0b2731ed;
+  border: 1px solid #49636b;
+  border-radius: 5px;
+  padding: 11px 14px;
+  font: 11px/1.6 monospace;
+  color: #ffdeb0;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.world-caption.world-error {
+  color: #ffc1a8;
+  border-color: #aa725f;
+}
+.world-movement {
+  position: absolute;
+  right: 18px;
+  bottom: 15px;
+  display: grid;
+  grid-template-columns: repeat(3, 34px);
+  gap: 4px;
+}
+.world-movement button {
+  padding: 7px;
+  background: #12343ddc;
+  border-color: #5f7d85;
+  color: #dcebe6;
+  font: 16px monospace;
+}
+.world-movement button:hover:not(:disabled) {
+  background: #365a61;
+}
+.world-movement button:first-child {
+  grid-column: 2;
+}
+.world-movement button:nth-child(2) {
+  grid-column: 1;
+  grid-row: 2;
+}
+.world-movement button:nth-child(3) {
+  grid-column: 2;
+  grid-row: 2;
+}
+.world-movement button:nth-child(4) {
+  grid-column: 3;
+  grid-row: 2;
+}
+.world-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 17px;
+  padding: 13px 20px;
+  background: #15343c;
+  color: #d7e5e1;
+  font: 9px monospace;
+  border-top: 1px solid #31545d;
+}
+.world-legend .process-key {
+  color: #91ded6;
+}
+.world-legend .kernel-key {
+  color: #f1c281;
+}
+.world-legend .file-key {
+  color: #d2c3ff;
+}
+.world-legend .memory-key {
+  color: #bcdfa8;
+}
+.world-legend .pipe-key {
+  color: #9ad9ec;
+}
+.world-legend .terminal-key {
+  color: #f2d5a3;
+}
+.world-legend small {
+  font-size: 9px;
+  color: #bbcecc;
+  margin-left: auto;
+  line-height: 1.6;
+}
+.world-navigation {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 15px 20px;
+  border-bottom: 1px solid #d5ddce;
+}
+.world-navigation button {
+  font-size: 10px;
+  padding: 7px 11px;
+}
+.world-navigation label {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 10px;
+  color: #596950;
+}
+.world-navigation select,
+.world-playback select {
+  font: 10px monospace;
+  background: #f4f6eb;
+  border: 1px solid #c7d4bd;
+  border-radius: 4px;
+  padding: 7px;
+  color: #244735;
+  max-width: 200px;
+}
+.world-playback {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px 8px;
+}
+.world-playback > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.world-playback button {
+  font-size: 11px;
+  padding: 9px 12px;
+}
+.world-playback > div:last-child {
+  justify-content: flex-end;
+  flex: 1;
+}
+.world-playback label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  color: #596950;
+}
+.world-playback #world-recording-status {
+  flex-basis: 100%;
+  text-align: right;
+  font-size: 10px;
+  line-height: 1.6;
+  color: #596950;
+}
+.world-help {
+  padding: 0 20px 16px;
+  color: #596950;
+  font-size: 10px;
+  line-height: 1.8;
+  margin: 7px 0 0;
+}
+.world-unavailable {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 50px;
+  color: #d0e0db;
+}
+.world-unavailable strong {
+  font:
+    28px Georgia,
+    serif;
+}
+.world-unavailable p {
+  max-width: 500px;
+  font-size: 13px;
+  line-height: 1.8;
+  text-align: center;
+}
+.story-toggle {
+  font:
+    10px Arial,
+    sans-serif;
+  color: #596950;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.story-toggle input {
+  accent-color: #537a47;
+}
+.story-summary {
+  font: 10px/1.7 monospace;
+  color: #596950;
+  background: #edf2e4;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: 4px;
+}
+.live-trace-area .trace-explainer {
+  padding-bottom: 12px;
+}
+@media (min-width: 1500px) {
+  .world-stage {
+    height: 620px;
+  }
+}
+@media (max-width: 1000px) {
+  .world-legend small {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+  .world-playback {
+    flex-wrap: wrap;
+  }
+  .world-playback > div:last-child {
+    justify-content: flex-start;
+  }
+  .world-playback #world-recording-status {
+    text-align: left;
+  }
+  .world-navigation label {
+    margin-left: 0;
+  }
+}
+@media (max-width: 760px) {
+  .world-heading {
+    padding: 17px 14px;
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .world-heading h2 {
+    font-size: 25px;
+  }
+  .world-heading .eyebrow {
+    font-size: 8px;
+  }
+  .world-view-controls {
+    width: 100%;
+  }
+  .world-view-controls button {
+    flex: 1;
+    font-size: 10px;
+    padding: 9px;
+  }
+  .world-stage {
+    height: 450px;
+  }
+  .world-camera-status {
+    left: 12px;
+    right: 12px;
+    font-size: 8px;
+  }
+  .world-caption {
+    bottom: 95px;
+    left: 10px;
+    right: 10px;
+    max-width: none;
+    font-size: 10px;
+    padding: 9px 11px;
+  }
+  .world-movement {
+    bottom: 13px;
+    right: 13px;
+  }
+  .world-label {
+    font-size: 8px;
+    max-width: 130px;
+    padding: 4px 5px;
+  }
+  .world-legend {
+    padding: 12px 14px;
+    gap: 8px 13px;
+    font-size: 8px;
+  }
+  .world-legend small {
+    font-size: 8px;
+  }
+  .world-navigation {
+    padding: 13px 14px;
+    gap: 6px;
+  }
+  .world-navigation button {
+    font-size: 9px;
+    padding: 7px 9px;
+  }
+  .world-navigation label {
+    width: 100%;
+    justify-content: space-between;
+    margin-top: 5px;
+  }
+  .world-playback {
+    padding: 14px;
+    gap: 12px;
+  }
+  .world-playback > div {
+    width: 100%;
+  }
+  .world-playback > div:last-child {
+    flex-basis: 100%;
+  }
+  .world-playback button {
+    font-size: 10px;
+    padding: 9px 11px;
+  }
+  .world-playback #world-recording-status {
+    font-size: 9px;
+  }
+  .world-help {
+    padding: 0 14px 14px;
+    font-size: 9px;
+  }
+  .world-unavailable {
+    padding: 25px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .world-label {
+    backdrop-filter: none;
+  }
+}
+
+.world-label {
+  overflow-wrap: anywhere;
+}

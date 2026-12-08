@@ -1,6 +1,6 @@
 # Walk-Inside Computer
 
-Run real Linux commands in an isolated local sandbox and inspect their processes, files, descriptors, memory mapping calls, and system calls. The original deterministic permission experiment remains available under **Permission lab**.
+Run real Linux commands in an isolated local sandbox and inspect their processes, files, descriptors, memory mapping calls, and system calls. Enter a walkable 3D interior driven by the real trace, then replay the command story. The original deterministic permission experiment remains available under **Permission lab**.
 
 ## Start locally
 
@@ -45,6 +45,18 @@ Installed programs and libraries under `/usr`, `/bin`, `/lib`, and `/lib64` are 
 
 The runtime currently limits a run to 60 seconds, 20,000 trace events / 8 MiB of trace data, and 1 MiB of terminal output. It limits open descriptors, process counts, core dumps and individual file size. This is a local single-user experiment using namespaces, not a full virtual machine or a service intended to run untrusted multi-user workloads. GUI programs, host services, privilege escalation, and commands needing the host's files or internet will not work as on your ordinary terminal.
 
+## Walk inside
+
+Run `cat hello.txt`, then choose **Replay command story**. **Walk inside** places the camera on the board; drag to look around, use W A S D or arrow keys to move, and Q / E to change height. Escape returns to the overview. Native movement buttons also work on touch screens. **Expand** opens the interior full screen. You can orbit and zoom in overview mode, jump to a named region, or choose a recorded PID under **Follow process**.
+
+The scene places observed processes, file paths, and pipes in an illustrative computer interior. A successful read highlights **file → kernel → process**, and a terminal write highlights **process → kernel → terminal**, with the actual byte count and strace's truncated decoded payload. EOF and failed calls do not animate bytes. Pipelines connect processes using shared pipe IDs from the actual trace; the visualization does not assume that one write matches one read. Positions, scale, hardware shapes, memory blocks and particle paths are symbolic. No CPU internals or literal memory contents are inferred.
+
+**Command story** groups routine setup and library calls. Uncheck it to inspect the full trace. **Replay command story** visits the meaningful recorded events at the selected speed; **Pause replay**, manual timeline inspection, and new runs cancel pending replay steps. Replay does not rerun the command or pause Linux execution. The terminal retains the run's output independently of the selected observation.
+
+**Save trace** downloads a JSON recording; **Open recording** validates and reopens it locally without executing the saved command. This works even when the local command runtime is unavailable. Saved terminal output is labeled separately from a running PTY. Recordings are limited to 24 MiB and the runtime's event/output limits.
+
+WebGL is required for the 3D interior. If graphics cannot initialize, the accessible process panels, trace inspector, recording import and replay remain available. Reduced motion keeps transfer markers stationary. The scene displays up to 12 process pods, 7 file towers and 8 pipes; all retained observations remain in the trace. Movement is a free camera without physical collision simulation.
+
 ## Inspect the recording
 
 - The terminal streams real PTY output. strace follows the shell and its descendants.
@@ -68,27 +80,29 @@ npm run typecheck
 npm run build
 ```
 
-The 15 runtime, controller, parser, and server tests cover modeled outcomes, checkpoint isolation, actual pipelines and file writes, Python, command-not-found, interactive PTY input and resize, process cancellation, fresh-run isolation, host environment and network separation, PID-aware parsing, process reconstruction, and local HTTP/WebSocket origin and token checks. Sandbox integration tests are explicitly skipped if prerequisites are missing; they ran on the development machine.
+The 20 runtime, controller, parser, server, projection, and recording tests cover modeled outcomes, checkpoint isolation, actual pipelines and file writes, Python, command-not-found, interactive PTY input and resize, process cancellation, fresh-run isolation, host environment and network separation, PID-aware parsing, process reconstruction, local HTTP/WebSocket origin and token checks, real-trace pipe/byte projections, story grouping, recording validation, and replay cancellation. Sandbox integration tests are explicitly skipped if prerequisites are missing; they ran on the development machine.
 
 With `agent-browser` and its Chromium installed, keep the app running in another terminal:
 
 ```sh
+npm run test:browser:world
 npm run test:browser:live
 npm run test:browser
 # For a different port:
 BASE_URL=http://127.0.0.1:3401/ npm run test:browser:live
 ```
 
-The live smoke test checks actual terminal output, keyboard submission, pipeline and Python execution, interactive input, trace history, Stop, command errors, 390px and 320px viewports, and the link back to the permission lab. The original smoke test walks the full modeled counterfactual, including keyboard controls and reset during playback. Screenshots go to ignored `.browser-artifacts/`.
+The world smoke test verifies WebGL rendering, real byte routes, keyboard walking, following a PID, replay cancellation, pipe geometry, save/reopen, and 390px/320px layouts. The live smoke test checks actual terminal output, keyboard submission, pipeline and Python execution, interactive input, trace history, Stop, command errors, 390px and 320px viewports, and the link back to the permission lab. The original smoke test walks the full modeled counterfactual, including keyboard controls and reset during playback. Screenshots go to ignored `.browser-artifacts/`.
 
 ## Code map
 
 - `server/`: loopback HTTP/WebSocket server, bubblewrap lifecycle, Python PTY transport, strace parser.
+- `src/world/`: Three.js interior, trace-to-world projection, story replay, and recording import.
 - `src/live/`: real-terminal UI, trace types, observed process/file reconstruction, inspector.
 - `src/machine/`: pure deterministic fixture and stepper for the permission lab.
 - `src/session/`: model checkpoints, forks, divergence and playback cancellation.
 - `src/ui/`, `src/lab.ts`: permission lab rendering and browser controller.
-- `scripts/`: optional runtime bootstrap and both browser smoke tests.
+- `scripts/`: optional runtime bootstrap and the browser smoke tests.
 - `tests/`: Node's built-in test runner, with real sandbox integration when available.
 
 Generated bundles, downloaded tools, builds, sessions, and screenshots are ignored by Git. No deployment is required.

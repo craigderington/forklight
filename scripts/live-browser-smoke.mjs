@@ -36,6 +36,7 @@ function run(command, code = 0) {
   browser("fill", "#live-command", command);
   click("live-run");
   browser("wait", "--text", `Exited ${code}`);
+  browser("scrollintoview", "#live-terminal");
 }
 mkdirSync(".browser-artifacts", { recursive: true });
 try {
@@ -45,6 +46,7 @@ try {
   browser("focus", "#live-command");
   browser("press", "Enter");
   browser("wait", "--text", "Exited 0");
+  browser("scrollintoview", "#live-terminal");
   wait('document.querySelector(".xterm-rows").textContent.includes("hello")');
   check(
     'document.querySelectorAll(".syscall-row").length > 0',
@@ -89,6 +91,7 @@ try {
     "printf 'INPUT:'; read -r word; printf 'GOT:%s\\n' \"$word\"",
   );
   click("live-run");
+  browser("scrollintoview", "#live-terminal");
   wait('document.querySelector(".xterm-rows").textContent.includes("INPUT:")');
   click("live-follow");
   wait('document.querySelector("#live-follow").textContent === "Follow live"');
@@ -99,6 +102,7 @@ try {
   for (const key of "testing") browser("press", key);
   browser("press", "Enter");
   browser("wait", "--text", "Exited 0");
+  browser("scrollintoview", "#live-terminal");
   wait(
     'document.querySelector(".xterm-rows").textContent.includes("GOT:testing")',
   );
@@ -113,6 +117,7 @@ try {
   );
   browser("fill", "#live-command", "printf ready-to-stop; sleep 30");
   click("live-run");
+  browser("scrollintoview", "#live-terminal");
   wait(
     'document.querySelector(".xterm-rows").textContent.includes("ready-to-stop")',
   );

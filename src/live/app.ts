@@ -5,8 +5,11 @@ import "./style.css";
 import { escape } from "../ui/render.ts";
 import { inspect, describe } from "./inspect.ts";
 import type { Category, ServerMessage, Syscall } from "./types.ts";
+import { mountWorld } from "../world/view.ts";
+import { isStoryEvent } from "../world/model.ts";
 
-const eventTitle = (event: Syscall) => event.name === "process_exit" ? "Process exit" : `${escape(event.name)}()`;
+const eventTitle = (event: Syscall) =>
+  event.name === "process_exit" ? "Process exit" : `${escape(event.name)}()`;
 
 const categoryLabels: Record<Category, string> = {
   process: "Processes",
@@ -18,17 +21,18 @@ const categoryLabels: Record<Category, string> = {
 };
 export async function mountLive(app: HTMLElement) {
   app.innerHTML = `<div class="live-page"><header class="masthead"><a class="wordmark" href="./"><span class="logo">⌘</span> WALK-INSIDE COMPUTER</a><nav aria-label="Experiments"><a href="#live" aria-current="page">Real commands</a><a href="#lab">Permission lab ↗</a></nav><span class="local-label"><i></i> LOCAL LINUX</span></header>
-    <main><section class="live-intro"><div><span class="eyebrow">FOLLOW A COMMAND INTO THE MACHINE</span><h1>Your command.<br><em>The real machinery.</em></h1><p>Run a shell command. Follow its processes, files, and system calls as Linux executes it.</p></div><div class="runtime-card"><span class="eyebrow">INSIDE THIS COMPUTER</span><strong>Real Bash. Real processes.</strong><p>A fresh sandbox for each run, with installed Linux programs, a writable <code>/work</code> directory, and an interactive terminal.</p><p class="runtime-limits">Home files & network are isolated · 60 seconds per run</p></div></section>
+    <main><section class="live-intro"><div><span class="eyebrow">FOLLOW A COMMAND INTO THE MACHINE</span><h1>Step inside.<br><em>Follow the command.</em></h1><p>Walk through a computer built from your real command. Follow a process, watch bytes travel, and replay the story.</p></div><div class="runtime-card"><span class="eyebrow">INSIDE THIS COMPUTER</span><strong>Real Bash. Real processes.</strong><p>A fresh sandbox for each run, with installed Linux programs, a writable <code>/work</code> directory, and an interactive terminal.</p><p class="runtime-limits">Home files & network are isolated · 60 seconds per run</p></div></section>
     <form id="live-command-form" class="live-command-form"><label for="live-command">Terminal command</label><div class="live-command-row"><span aria-hidden="true">$</span><input id="live-command" autocomplete="off" spellcheck="false" value="cat hello.txt" aria-describedby="live-command-help"/><button id="live-run" class="primary" type="submit" disabled>Run command ↵</button><button id="live-stop" type="button" disabled>Stop</button></div><div id="live-command-help">Bash syntax works: pipelines, redirects, loops, and installed programs. Try <code>bash</code> for an interactive shell.</div><div class="command-examples" role="group" aria-label="Example commands"><button type="button" data-command="cat hello.txt">Read a file</button><button type="button" data-command="cat numbers.txt | sort | wc -l">Follow a pipeline</button><button type="button" data-command="python3 -c 'print(sum(range(100)))'">Run Python</button><button type="button" data-command="printf 'new file\n' > note.txt; cat note.txt">Write, then read</button><button type="button" data-command="bash">Open a shell</button></div></form>
     <section class="live-toolbar" aria-label="Trace controls"><span id="live-status" role="status">Connecting to the local runtime…</span><div><button id="live-first" type="button" disabled>First event</button><button id="live-follow" type="button">Pause view</button><button id="live-step" type="button" disabled>Next event →</button><button id="live-export" type="button" disabled>Save trace ↓</button></div></section>
-    <div class="live-grid"><section class="live-terminal-card" aria-label="Interactive terminal"><header><span class="eyebrow">TERMINAL / REAL PTY</span><span>stdout + stderr share this terminal</span></header><div id="live-terminal"></div><p>Click the terminal to type. Enter sends input; Ctrl+C interrupts the command. Changes stay within this run.</p></section><section id="live-machine" class="live-machine" aria-label="Observed computer"></section></div>
+    <div id="computer-world"></div>
+    <div class="live-grid"><section class="live-terminal-card" aria-label="Interactive terminal"><header><span id="live-terminal-kind" class="eyebrow">TERMINAL / REAL PTY</span><span id="live-terminal-note">stdout + stderr share this terminal</span></header><div id="live-terminal"></div><p>Click the terminal to type. Enter sends input; Ctrl+C interrupts the command. Changes stay within this run.</p></section><section id="live-machine" class="live-machine" aria-label="Observed computer"></section></div>
     <section class="live-trace-area"><header><div><span class="eyebrow">SYSTEM CALL RECORDING</span><h2>Every crossing has a reason.</h2></div><label>Show <select id="live-filter"><option value="all">All system calls</option>${Object.entries(
       categoryLabels,
     )
       .map(([value, label]) => `<option value="${value}">${label}</option>`)
       .join(
         "",
-      )}<option value="errors">Errors only</option></select></label></header><label class="live-scrub" for="live-scrub">Inspect event<input id="live-scrub" type="range" min="1" max="1" value="1" disabled/><output id="live-scrub-value">0 / 0</output></label><div class="trace-explainer">Pausing and stepping inspect the recording. Commands keep running until they exit or you press Stop. Scheduling and PIDs vary between runs.</div><div class="live-trace-grid"><div id="live-events" class="live-events" role="group" aria-label="Recorded system calls"></div><aside id="live-inspector" class="live-inspector" aria-label="System call inspector"></aside></div></section></main><footer><span>REAL EXECUTION. OBSERVED AT THE KERNEL BOUNDARY.</span><span>Linux sandbox · Local connection · Recorded inspection</span></footer></div>`;
+      )}<option value="errors">Errors only</option></select></label></header><label class="live-scrub" for="live-scrub">Inspect event<input id="live-scrub" type="range" min="1" max="1" value="1" disabled/><output id="live-scrub-value">0 / 0</output></label><div class="trace-explainer">Pausing and stepping inspect the recording. Commands keep running until they exit or you press Stop. Scheduling and PIDs vary between runs.</div><div class="live-trace-grid"><div><label class="story-toggle"><input id="live-story" type="checkbox" checked/> Command story · group routine setup calls</label><div id="live-story-summary" class="story-summary"></div><div id="live-events" class="live-events" role="group" aria-label="Recorded system calls"></div></div><aside id="live-inspector" class="live-inspector" aria-label="System call inspector"></aside></div></section></main><footer><span>REAL EXECUTION. OBSERVED AT THE KERNEL BOUNDARY.</span><span>Linux sandbox · Local connection · Recorded inspection</span></footer></div>`;
   const element = <T extends HTMLElement>(id: string) =>
     document.getElementById(id) as T;
   const commandInput = element<HTMLInputElement>("live-command");
@@ -57,7 +61,9 @@ export async function mountLive(app: HTMLElement) {
     running = false,
     follow = true,
     selected = -1,
-    filter = "all";
+    filter = "all",
+    story = true,
+    imported = false;
   let output: string[] = [],
     lastCommand = "",
     raf = 0,
@@ -113,16 +119,16 @@ export async function mountLive(app: HTMLElement) {
       : event.name === "process_exit"
         ? "Kernel → Process status"
         : event.category === "memory"
-        ? "Process → Kernel → Virtual memory"
-        : event.category === "network"
-          ? "Process → Kernel → Socket"
-          : /^(read|pread)/.test(event.name)
-            ? "Descriptor → Kernel → Process"
-            : /^(write|pwrite)/.test(event.name)
-              ? "Process → Kernel → Descriptor"
-              : event.category === "files"
-                ? "Process → Kernel → Filesystem"
-                : "Process → Kernel";
+          ? "Process → Kernel → Virtual memory"
+          : event.category === "network"
+            ? "Process → Kernel → Socket"
+            : /^(read|pread)/.test(event.name)
+              ? "Descriptor → Kernel → Process"
+              : /^(write|pwrite)/.test(event.name)
+                ? "Process → Kernel → Descriptor"
+                : event.category === "files"
+                  ? "Process → Kernel → Filesystem"
+                  : "Process → Kernel";
     const userPaths = observed.paths.filter(
       ([path]) =>
         !path.startsWith("/") ||
@@ -131,7 +137,7 @@ export async function mountLive(app: HTMLElement) {
     );
     const paths = userPaths.length ? userPaths : observed.paths.slice(-5);
     element("live-machine").innerHTML =
-      `<div class="observed-heading"><span class="eyebrow">${follow ? "FOLLOWING THE RECORDING" : "INSPECTING HISTORY"}</span><span>${events.length ? `Event ${selected + 1} / ${events.length}` : "Waiting for execution"}</span></div><div class="observed-places"><section class="observed-process ${event?.category === "process" ? "lit" : ""}"><span class="eyebrow">01 / PROCESSES</span><div class="process-tree">${observed.processes.length ? observed.processes.map((item) => `<div class="${item.pid === event?.pid ? "current-process" : ""}"><strong>${item.parent ? "↳ " : ""}${escape(item.name === "process_exit" ? "exit status" : item.name)}</strong><code>PID ${item.pid}${item.parent ? ` ← ${item.parent}` : ""}</code><small>${escape(item.state)}</small></div>`).join("") : "<p>The shell and its children will appear here.</p>"}</div></section><section class="observed-kernel lit"><span class="eyebrow">02 / KERNEL</span><h3>${event ? eventTitle(event) : "A boundary, made visible."}</h3><p>${event ? event.name === "process_exit" ? "Linux reports that this process has ended." : `PID ${event.pid} asks Linux to act.` : "Real calls will appear as your command executes."}</p><code class="observed-result ${event?.error ? "error-result" : ""}">${escape(event?.result || "Return value pending")}</code></section><div class="observed-route">${escape(route)}<small>${follow ? "Latest observed event" : "Saved observation · command execution continues"}</small></div><section class="observed-files ${event?.category === "files" ? "lit" : ""}"><span class="eyebrow">03 / FILES & DESCRIPTORS</span><div class="observed-paths">${
+      `<div class="observed-heading"><span class="eyebrow">${follow ? "FOLLOWING THE RECORDING" : "INSPECTING HISTORY"}</span><span>${events.length ? `Event ${selected + 1} / ${events.length}` : "Waiting for execution"}</span></div><div class="observed-places"><section class="observed-process ${event?.category === "process" ? "lit" : ""}"><span class="eyebrow">01 / PROCESSES</span><div class="process-tree">${observed.processes.length ? observed.processes.map((item) => `<div class="${item.pid === event?.pid ? "current-process" : ""}"><strong>${item.parent ? "↳ " : ""}${escape(item.name === "process_exit" ? "exit status" : item.name)}</strong><code>PID ${item.pid}${item.parent ? ` ← ${item.parent}` : ""}</code><small>${escape(item.state)}</small></div>`).join("") : "<p>The shell and its children will appear here.</p>"}</div></section><section class="observed-kernel lit"><span class="eyebrow">02 / KERNEL</span><h3>${event ? eventTitle(event) : "A boundary, made visible."}</h3><p>${event ? (event.name === "process_exit" ? "Linux reports that this process has ended." : `PID ${event.pid} asks Linux to act.`) : "Real calls will appear as your command executes."}</p><code class="observed-result ${event?.error ? "error-result" : ""}">${escape(event?.result || "Return value pending")}</code></section><div class="observed-route">${escape(route)}<small>${follow ? "Latest observed event" : "Saved observation · command execution continues"}</small></div><section class="observed-files ${event?.category === "files" ? "lit" : ""}"><span class="eyebrow">03 / FILES & DESCRIPTORS</span><div class="observed-paths">${
         paths.length
           ? paths
               .slice(-6)
@@ -142,10 +148,16 @@ export async function mountLive(app: HTMLElement) {
               .join("")
           : "<p>Each run starts with hello.txt and numbers.txt in /work.</p>"
       }</div>${process ? `<details><summary>PID ${process.pid} · ${process.fds.size} last observed descriptors</summary>${[...process.fds].map(([fd, target]) => `<div class="observed-fd"><code>${fd}</code><span>${escape(target)}</span></div>`).join("")}</details>` : ""}</section><section class="observed-memory ${event?.category === "memory" ? "lit" : ""}"><span class="eyebrow">04 / VIRTUAL MEMORY</span><h3>${memoryCalls.length}<small>mapping calls observed</small></h3><p>${event?.category === "memory" ? escape(`${event.name} → ${event.result}`) : "Watch programs map libraries, grow memory, and release regions."}</p><div class="memory-blocks" aria-hidden="true">${Array.from({ length: 18 }, (_, index) => `<i class="${index < Math.min(18, mappingCount) ? "used" : ""}"></i>`).join("")}</div><small>Symbolic activity indicator, not a memory dump.</small></section></div>`;
+    worldView.update();
+    const storyCount = events.filter(isStoryEvent).length;
+    element("live-story-summary").textContent = story
+      ? `${storyCount} story events · ${events.length - storyCount} routine setup and system events grouped. Uncheck to see every call. The selected event is always shown.`
+      : `${events.length} raw observations · no events grouped.`;
     const shown = events.filter(
       (item) =>
-        filter === "all" ||
-        (filter === "errors" ? item.error : item.category === filter),
+        (filter === "all" ||
+          (filter === "errors" ? item.error : item.category === filter)) &&
+        (!story || isStoryEvent(item) || item.id === event?.id),
     );
     let rows = shown.slice(-100);
     if (!follow && event && shown.includes(event)) {
@@ -171,6 +183,34 @@ export async function mountLive(app: HTMLElement) {
   const queueDraw = () => {
     if (!raf && !disposed) raf = requestAnimationFrame(draw);
   };
+  const worldView = mountWorld(element("computer-world"), {
+    get: () => ({ events, selected, running, command: lastCommand }),
+    select(index) {
+      follow = false;
+      selected = index;
+      queueDraw();
+    },
+    redraw: queueDraw,
+    loaded(recording) {
+      events = recording.events;
+      output = recording.terminalBase64;
+      lastCommand = recording.command;
+      selected = events.length ? 0 : -1;
+      follow = false;
+      imported = true;
+      commandInput.value = lastCommand;
+      terminal.reset();
+      element("live-terminal-kind").textContent = "TERMINAL / SAVED OUTPUT";
+      element("live-terminal-note").textContent =
+        "Full recording output · independent of replay position";
+      for (const chunk of output)
+        terminal.write(
+          Uint8Array.from(atob(chunk), (char) => char.charCodeAt(0)),
+        );
+      status.textContent = `Opened recording · ${events.length} events · command was not executed.`;
+      queueDraw();
+    },
+  });
   const connectionState = () => {
     runButton.disabled = running || socket?.readyState !== WebSocket.OPEN;
     stopButton.disabled = !running;
@@ -183,6 +223,11 @@ export async function mountLive(app: HTMLElement) {
       status.textContent = "Enter a shell command to run.";
       return;
     }
+    worldView.newRun();
+    element("live-terminal-kind").textContent = "TERMINAL / REAL PTY";
+    element("live-terminal-note").textContent =
+      "stdout + stderr share this terminal";
+    imported = false;
     lastCommand = commandInput.value;
     events = [];
     output = [];
@@ -199,7 +244,7 @@ export async function mountLive(app: HTMLElement) {
       rows: terminal.rows,
     });
     queueDraw();
-    element("live-terminal").scrollIntoView({ block: "center" });
+    element("world-stage").scrollIntoView({ block: "center" });
     terminal.focus();
   });
   app.addEventListener("click", (event) => {
@@ -212,6 +257,7 @@ export async function mountLive(app: HTMLElement) {
       commandInput.focus();
     }
     if (target.dataset.event) {
+      worldView.pause();
       follow = false;
       selected = Number(target.dataset.event) - 1;
       queueDraw();
@@ -221,16 +267,19 @@ export async function mountLive(app: HTMLElement) {
       status.textContent = "Stopping the sandbox…";
     }
     if (target.id === "live-first") {
+      worldView.pause();
       follow = false;
       selected = 0;
       queueDraw();
     }
     if (target.id === "live-follow") {
+      worldView.pause();
       follow = !follow;
       if (follow) selected = events.length - 1;
       queueDraw();
     }
     if (target.id === "live-step" && selected < events.length - 1) {
+      worldView.pause();
       follow = false;
       selected++;
       queueDraw();
@@ -261,10 +310,18 @@ export async function mountLive(app: HTMLElement) {
     }
   });
   element<HTMLInputElement>("live-scrub").addEventListener("input", (event) => {
+    worldView.pause();
     follow = false;
     selected = Number((event.target as HTMLInputElement).value) - 1;
     queueDraw();
   });
+  element<HTMLInputElement>("live-story").addEventListener(
+    "change",
+    (event) => {
+      story = (event.target as HTMLInputElement).checked;
+      queueDraw();
+    },
+  );
   element<HTMLSelectElement>("live-filter").addEventListener(
     "change",
     (event) => {
@@ -286,9 +343,10 @@ export async function mountLive(app: HTMLElement) {
     socket.onmessage = (message) => {
       const data = JSON.parse(message.data) as ServerMessage;
       if (data.type === "ready") {
-        status.textContent = data.available
-          ? "Runtime ready. Run any installed command inside the sandbox."
-          : data.reason;
+        if (!imported)
+          status.textContent = data.available
+            ? "Runtime ready. Run any installed command inside the sandbox."
+            : data.reason;
         connectionState();
       }
       if (data.type === "started") {
@@ -321,8 +379,9 @@ export async function mountLive(app: HTMLElement) {
     socket.onclose = () => {
       running = false;
       connectionState();
-      status.textContent =
-        "Runtime disconnected. Reload to reconnect. Recorded events remain inspectable.";
+      if (!imported)
+        status.textContent =
+          "Runtime disconnected. Reload to reconnect. Recorded events remain inspectable.";
     };
     socket.onerror = () => {
       status.textContent =
@@ -337,6 +396,7 @@ export async function mountLive(app: HTMLElement) {
     resize.disconnect();
     socket?.close();
     terminal.dispose();
+    worldView.dispose();
   };
   window.addEventListener("beforeunload", cleanup, { once: true });
   return cleanup;

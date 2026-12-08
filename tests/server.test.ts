@@ -5,6 +5,7 @@ import { get } from "node:http";
 import { WebSocket } from "ws";
 import { createAppServer } from "../server/index.ts";
 import { availability, runSandbox } from "../server/sandbox.ts";
+import { deriveWorld } from "../src/world/model.ts";
 import type { ServerMessage, Syscall } from "../src/live/types.ts";
 
 const ready = availability() === "";
@@ -71,6 +72,24 @@ test(
       pipeline.events.some(
         (event) => event.name === "execve" && event.args.includes("python3"),
       ),
+    );
+    const world = deriveWorld(pipeline.events);
+    assert.ok(
+      world.pipes.some((pipe) => pipe.writers.length && pipe.readers.length),
+      "the real pipeline produces a shared observed pipe",
+    );
+    const readIndex = pipeline.events.findIndex(
+      (event) =>
+        event.name === "read" &&
+        event.args.includes("/work/input.txt") &&
+        event.result === "6",
+    );
+    assert.ok(readIndex >= 0);
+    const readWorld = deriveWorld(pipeline.events.slice(0, readIndex + 1));
+    assert.equal(readWorld.transfer!.bytes, 6);
+    assert.deepEqual(
+      readWorld.transfer!.route.map((endpoint) => endpoint.zone),
+      ["files", "kernel", "process"],
     );
     const missing = await execute("walk_inside_nonexistent_command");
     assert.equal(missing.code, 127);

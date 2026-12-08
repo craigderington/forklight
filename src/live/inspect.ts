@@ -30,6 +30,13 @@ export function inspect(events: Syscall[]) {
   };
   for (const event of events) {
     const process = ensure(event.pid);
+    const annotated = event.args.match(/^(\d+)<([^>]+)>/);
+    if (annotated) process.fds.set(Number(annotated[1]), annotated[2]);
+    if (/^pipe2?$/.test(event.name) && !event.error) {
+      for (const descriptor of event.args.matchAll(/(\d+)<(pipe:\[\d+\])>/g)) {
+        process.fds.set(Number(descriptor[1]), descriptor[2]);
+      }
+    }
     if (event.name === "execve" && !event.error)
       process.name =
         event.args
@@ -66,7 +73,9 @@ export function inspect(events: Syscall[]) {
       if (Number.isFinite(destination))
         process.fds.set(
           destination,
-          process.fds.get(source) || "duplicated descriptor",
+          event.result.match(/^\d+<([^>]+)>/)?.[1] ||
+            process.fds.get(source) ||
+            "duplicated descriptor",
         );
     }
     if (event.category === "files") {
