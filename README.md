@@ -2,6 +2,10 @@
 
 Run real Linux commands in an isolated local sandbox and inspect their processes, files, descriptors, memory mapping calls, and system calls. Enter a walkable 3D interior driven by the real trace, then replay the command story. The original deterministic permission experiment remains available under **Permission lab**.
 
+![3D walkthrough of a real cat, sort, and wc pipeline, showing labeled processes, shared pipes, and a highlighted write through the kernel to the terminal.](docs/images/program-walkthrough.png)
+
+*Exploring `cat numbers.txt | sort | wc -l` at the recorded `write()` that sends `3\n` to the terminal. Processes, pipes, and byte counts come from the real trace; the computer layout is symbolic.*
+
 ## Start locally
 
 Requires Linux, Node.js 22.18+ with native TypeScript stripping, npm, `bubblewrap` (`bwrap`), Python 3, and strace. The source bootstrap additionally needs a C compiler, make, tar with xz support, and internet access for the download.
