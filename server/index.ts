@@ -4,14 +4,19 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve, extname, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { WebSocketServer, WebSocket } from "ws";
-import { availability, runSandbox } from "./sandbox.ts";
+import {
+  availability,
+  runSandbox,
+  validateFault,
+  validateWorkspaceFiles,
+} from "./sandbox.ts";
 import type { ServerMessage } from "../src/live/types.ts";
 
 export async function createAppServer({ development = false } = {}) {
   const token = randomBytes(32).toString("hex");
   const webSockets = new WebSocketServer({
     noServer: true,
-    maxPayload: 128 * 1024,
+    maxPayload: 512 * 1024,
   });
   let vite:
     Awaited<ReturnType<(typeof import("vite"))["createServer"]>> | undefined;
@@ -155,6 +160,26 @@ export async function createAppServer({ development = false } = {}) {
             });
             return;
           }
+          const fault = message.fault ? validateFault(message.fault) : null;
+          if (message.fault && !fault) {
+            send({
+              type: "error",
+              message: "Invalid fault injection configuration.",
+            });
+            return;
+          }
+          const files =
+            message.files !== undefined
+              ? validateWorkspaceFiles(message.files)
+              : null;
+          if (message.files !== undefined && !files) {
+            send({
+              type: "error",
+              message:
+                "Invalid workspace files (max 24 regular files, safe names, 256 KiB total).",
+            });
+            return;
+          }
           run = runSandbox(
             message.command,
             dimension(message.cols, 90),
@@ -163,6 +188,7 @@ export async function createAppServer({ development = false } = {}) {
             () => {
               run = null;
             },
+            { fault, files },
           );
         } else if (
           message.type === "input" &&

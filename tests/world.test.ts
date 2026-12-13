@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TraceParser } from "../server/trace.ts";
-import { deriveWorld, isStoryEvent } from "../src/world/model.ts";
+import { deriveWorld, isStoryEvent, matchesPick } from "../src/world/model.ts";
 import { parseRecording, StoryReplay } from "../src/world/recording.ts";
 import type { ReplayScheduler } from "../src/world/recording.ts";
 
@@ -140,4 +140,34 @@ test("story replay visits only retained story events and cancellation invalidate
   player.stop();
   pending();
   assert.equal(visited.length, count);
+});
+
+test("3D entity pick matching filters events by process, file, pipe, memory, and signals", () => {
+  const events = trace([
+    '4 10:00:00.000100 openat(AT_FDCWD</work>, "hello.txt", O_RDONLY) = 3</work/hello.txt> <0.000030>',
+    '4 10:00:00.000200 read(3</work/hello.txt>, "hello\\n", 6) = 6 <0.000015>',
+    '5 10:00:00.000300 write(1<pipe:[900]>, "ok\\n", 3) = 3 <0.000020>',
+    "4 10:00:00.000400 mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7f1000 <0.000010>",
+    "4 10:00:00.000500 --- SIGCHLD {si_signo=SIGCHLD} ---",
+  ]);
+  assert.equal(
+    events.filter((e) => matchesPick(e, { kind: "file", path: "/work/hello.txt" })).length,
+    2,
+  );
+  assert.equal(
+    events.filter((e) => matchesPick(e, { kind: "pipe", id: "900" })).length,
+    1,
+  );
+  assert.equal(
+    events.filter((e) => matchesPick(e, { kind: "zone", zone: "memory" })).length,
+    1,
+  );
+  const world = deriveWorld(events);
+  assert.equal(world.memoryRegions.length, 1);
+  assert.equal(world.activeMemoryBytes, 4096);
+  assert.equal(world.transfer!.title, "Signal SIGCHLD");
+  assert.deepEqual(
+    world.transfer!.route.map((e) => e.zone),
+    ["kernel", "process"],
+  );
 });

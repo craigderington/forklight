@@ -11,6 +11,7 @@
     "test:browser": "node scripts/browser-smoke.mjs",
     "test:browser:live": "node scripts/live-browser-smoke.mjs",
     "test:browser:world": "node scripts/world-browser-smoke.mjs",
+    "test:browser:phase2": "node scripts/phase2-browser-smoke.mjs",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "node server/index.ts"

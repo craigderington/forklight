@@ -39,7 +39,26 @@ def main():
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         resource.setrlimit(resource.RLIMIT_FSIZE, (64 * 1024 * 1024, 64 * 1024 * 1024))
         resource.setrlimit(resource.RLIMIT_NOFILE, (256, 256))
-        resource.setrlimit(resource.RLIMIT_NPROC, (512, 512))
+        # RLIMIT_NPROC is accounted per real UID across the host; allow sandbox headroom above current user threads.
+        uid = os.getuid()
+        current_tasks = 0
+        try:
+            for entry in os.scandir('/proc'):
+                if not entry.name.isdigit():
+                    continue
+                try:
+                    if os.stat(entry.path).st_uid == uid:
+                        current_tasks += len(os.listdir(os.path.join(entry.path, 'task')))
+                except OSError:
+                    pass
+        except OSError:
+            pass
+        soft_nproc, hard_nproc = resource.getrlimit(resource.RLIMIT_NPROC)
+        target_nproc = max(512, current_tasks + 256)
+        if hard_nproc != resource.RLIM_INFINITY:
+            target_nproc = min(target_nproc, hard_nproc)
+        if soft_nproc == resource.RLIM_INFINITY or target_nproc < soft_nproc:
+            resource.setrlimit(resource.RLIMIT_NPROC, (target_nproc, target_nproc))
         os.execvp(config['argv'][0], config['argv'])
     os.close(slave)
     selector = selectors.DefaultSelector()

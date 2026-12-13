@@ -4,6 +4,10 @@ import {
   mkdtempSync,
   mkdirSync,
   writeFileSync,
+  readFileSync,
+  readdirSync,
+  lstatSync,
+  chmodSync,
   openSync,
   readSync,
   closeSync,
@@ -12,17 +16,163 @@ import {
 import { resolve, join } from "node:path";
 import { createInterface } from "node:readline";
 import { TraceParser } from "./trace.ts";
-import type { ServerMessage } from "../src/live/types.ts";
+import type {
+  FaultInjection,
+  InjectableError,
+  InjectableSyscall,
+  ServerMessage,
+  WorkspaceFile,
+} from "../src/live/types.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const runtime = join(root, ".runtime");
 export const tracer = existsSync(join(runtime, "tools/bin/strace"))
   ? join(runtime, "tools/bin/strace")
   : "/usr/bin/strace";
+
+const ALLOWED_SYSCALLS = new Set<InjectableSyscall>([
+  "openat",
+  "read",
+  "write",
+  "mmap",
+  "clone",
+  "socket",
+]);
+const ALLOWED_ERRORS = new Set<InjectableError>([
+  "EACCES",
+  "ENOENT",
+  "EIO",
+  "ENOMEM",
+  "ENOSPC",
+  "EPIPE",
+  "EPERM",
+]);
+
+export const DEFAULT_WORKSPACE: WorkspaceFile[] = [
+  { name: "hello.txt", content: "hello\n", mode: 0o644 },
+  { name: "numbers.txt", content: "one\ntwo\nthree\n", mode: 0o644 },
+];
+
+export function validateFault(raw: unknown): FaultInjection | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  if (
+    typeof obj.syscall !== "string" ||
+    !ALLOWED_SYSCALLS.has(obj.syscall as InjectableSyscall)
+  )
+    return null;
+  const fault: FaultInjection = {
+    syscall: obj.syscall as InjectableSyscall,
+  };
+  if (
+    typeof obj.error === "string" &&
+    ALLOWED_ERRORS.has(obj.error as InjectableError)
+  ) {
+    fault.error = obj.error as InjectableError;
+  }
+  if (
+    typeof obj.delayMs === "number" &&
+    Number.isInteger(obj.delayMs) &&
+    obj.delayMs > 0 &&
+    obj.delayMs <= 500
+  ) {
+    fault.delayMs = obj.delayMs;
+  }
+  if (
+    typeof obj.when === "number" &&
+    Number.isInteger(obj.when) &&
+    obj.when >= 1 &&
+    obj.when <= 500
+  ) {
+    fault.when = obj.when;
+  }
+  if (!fault.error && !fault.delayMs) return null;
+  return fault;
+}
+
+export function faultToStraceArgs(fault: FaultInjection | null): string[] {
+  if (!fault) return [];
+  const parts: string[] = [];
+  if (fault.error) parts.push(`error=${fault.error}`);
+  if (fault.delayMs) parts.push(`delay_enter=${fault.delayMs * 1000}`);
+  if (fault.when) parts.push(`when=${fault.when}`);
+  if (!parts.length) return [];
+  return ["-e", `inject=${fault.syscall}:${parts.join(":")}`];
+}
+
+export function validateWorkspaceFiles(raw: unknown): WorkspaceFile[] | null {
+  if (!Array.isArray(raw)) return null;
+  if (raw.length > 24) return null;
+  let totalBytes = 0;
+  const files: WorkspaceFile[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") return null;
+    const item = entry as Record<string, unknown>;
+    if (
+      typeof item.name !== "string" ||
+      !/^[A-Za-z0-9._-]{1,64}$/.test(item.name) ||
+      item.name === "." ||
+      item.name === ".." ||
+      seen.has(item.name) ||
+      typeof item.content !== "string" ||
+      item.content.length > 65536
+    )
+      return null;
+    const mode =
+      typeof item.mode === "number" &&
+      Number.isInteger(item.mode) &&
+      item.mode >= 0 &&
+      item.mode <= 0o777
+        ? item.mode
+        : 0o644;
+    totalBytes += Buffer.byteLength(item.content, "utf8");
+    if (totalBytes > 256 * 1024) return null;
+    seen.add(item.name);
+    files.push({ name: item.name, content: item.content, mode });
+  }
+  return files;
+}
+
+function readBackWorkspace(workDir: string): WorkspaceFile[] {
+  const result: WorkspaceFile[] = [];
+  let totalBytes = 0;
+  try {
+    const names = readdirSync(workDir).sort();
+    for (const name of names) {
+      if (result.length >= 24) break;
+      if (!/^[A-Za-z0-9._-]{1,64}$/.test(name)) continue;
+      const full = join(workDir, name);
+      const stat = lstatSync(full);
+      if (!stat.isFile() || stat.isSymbolicLink()) continue;
+      if (stat.size > 65536 || totalBytes + stat.size > 256 * 1024) continue;
+      const mode = stat.mode & 0o777;
+      let content = "";
+      try {
+        content = readFileSync(full, "utf8");
+      } catch {
+        // File may have owner-read bit cleared (e.g. 0244); restore temporarily to snapshot before cleanup.
+        try {
+          chmodSync(full, mode | 0o400);
+          content = readFileSync(full, "utf8");
+        } catch {
+          continue;
+        }
+      }
+      totalBytes += Buffer.byteLength(content, "utf8");
+      result.push({ name, content, mode });
+    }
+  } catch {
+    // Ignore readback errors
+  }
+  return result;
+}
+
 export function sandboxArgs(
   work: string,
   trace: string,
   command: string,
+  fault: FaultInjection | null = null,
 ): string[] {
   return [
     "--unshare-all",
@@ -77,9 +227,12 @@ export function sandboxArgs(
     "/tools/strace",
     "-f",
     "-q",
+    "-tt",
+    "-T",
     "-s",
     "160",
     "-yy",
+    ...faultToStraceArgs(fault),
     "-o",
     "/trace/events",
     "/bin/bash",
@@ -107,6 +260,7 @@ export function runSandbox(
   rows: number,
   send: (message: ServerMessage) => void,
   done: () => void,
+  options: { fault?: FaultInjection | null; files?: WorkspaceFile[] | null } = {},
 ) {
   mkdirSync(join(runtime, "sessions"), { recursive: true });
   const directory = mkdtempSync(join(runtime, "sessions/run-"));
@@ -114,8 +268,13 @@ export function runSandbox(
   const trace = join(directory, "trace");
   mkdirSync(work);
   mkdirSync(trace);
-  writeFileSync(join(work, "hello.txt"), "hello\n");
-  writeFileSync(join(work, "numbers.txt"), "one\ntwo\nthree\n");
+  const seedFiles = options.files ?? DEFAULT_WORKSPACE;
+  for (const file of seedFiles) {
+    const targetPath = join(work, file.name);
+    writeFileSync(targetPath, file.content);
+    chmodSync(targetPath, file.mode & 0o777);
+  }
+  const fault = options.fault ?? null;
   const traceFile = join(trace, "events");
   writeFileSync(traceFile, "");
   // Hold the original inode open: commands cannot redirect the host reader using symlinks.
@@ -192,6 +351,7 @@ export function runSandbox(
     poll();
     closed = true;
     closeSync(traceFd);
+    const workspace = readBackWorkspace(work);
     send({
       type: "exit",
       code: exitCode,
@@ -202,13 +362,14 @@ export function runSandbox(
           : eventCount
             ? "Command finished."
             : "Sandbox or tracer could not start. See the terminal diagnostic."),
+      workspace,
     });
     rmSync(directory, { recursive: true, force: true });
     done();
   });
-  send({ type: "started", command });
+  send({ type: "started", command, fault });
   control({
-    argv: ["bwrap", ...sandboxArgs(work, trace, command)],
+    argv: ["bwrap", ...sandboxArgs(work, trace, command, fault)],
     cols,
     rows,
   });

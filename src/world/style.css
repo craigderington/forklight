@@ -84,8 +84,46 @@
 .world-label[hidden] {
   display: none;
 }
-.world-label:hover:not(:disabled) {
+.world-label:hover:not(:disabled),
+.world-label.is-hovered {
   background: #214951;
+  border-color: #f2c77d;
+}
+.world-label.is-active {
+  background: #244640f0;
+  border-color: #f6c978;
+  color: #fff2ce;
+  box-shadow: 0 0 14px #f2b96f66;
+}
+.world-label.overflow-label {
+  background: #1a2d36d8;
+  border-style: dashed;
+  color: #bfd8d8;
+  font-size: 8px;
+}
+.world-pick-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 10px 20px;
+  background: #edf3e5;
+  border-bottom: 1px solid #cdd8c3;
+  font: 11px/1.5 monospace;
+  color: #173c31;
+}
+.world-pick-bar[hidden] {
+  display: none;
+}
+.world-pick-bar > div {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.world-pick-bar button {
+  font-size: 10px;
+  padding: 6px 10px;
 }
 .world-label.zone-kernel {
   color: #ffda99;

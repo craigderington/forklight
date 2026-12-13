@@ -29,6 +29,7 @@ export function parseRecording(value: unknown): Recording {
     "io",
     "memory",
     "network",
+    "signal",
     "other",
   ]);
   const events = data.events.map((event: unknown, index: number) => {
@@ -47,16 +48,37 @@ export function parseRecording(value: unknown): Recording {
       )
     )
       throw new Error(`Recorded event ${index + 1} is invalid.`);
-    return {
-      id: item.id,
-      pid: item.pid,
-      name: item.name,
-      args: item.args,
-      result: item.result,
-      category: item.category,
-      error: item.error,
-      raw: item.raw,
-    } as Syscall;
+    const parsed: Syscall = {
+      id: item.id as number,
+      pid: item.pid as number,
+      name: item.name as string,
+      args: item.args as string,
+      result: item.result as string,
+      category: item.category as Syscall["category"],
+      error: item.error as boolean,
+      raw: item.raw as string,
+    };
+    if (typeof item.timestamp === "string" && item.timestamp.length <= 32)
+      parsed.timestamp = item.timestamp;
+    if (
+      typeof item.durationUs === "number" &&
+      Number.isFinite(item.durationUs) &&
+      item.durationUs >= 0
+    )
+      parsed.durationUs = item.durationUs;
+    if (
+      item.signal &&
+      typeof item.signal === "object" &&
+      typeof (item.signal as Record<string, unknown>).name === "string"
+    ) {
+      parsed.signal = {
+        name: String((item.signal as Record<string, unknown>).name).slice(0, 32),
+        detail: String(
+          (item.signal as Record<string, unknown>).detail ?? "",
+        ).slice(0, 512),
+      };
+    }
+    return parsed;
   });
   let size = 0;
   const terminalBase64 = data.terminalBase64.map((chunk: unknown) => {

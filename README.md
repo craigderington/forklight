@@ -1,6 +1,6 @@
 # Walk-Inside Computer
 
-Run real Linux commands in an isolated local sandbox and inspect their processes, files, descriptors, memory mapping calls, and system calls. Enter a walkable 3D interior driven by the real trace, then replay the command story. The original deterministic permission experiment remains available under **Permission lab**.
+Run real Linux commands in an isolated local sandbox and inspect their processes, files, descriptors, virtual memory regions, signals, timings, and system calls. Enter an interactive walkable 3D interior driven by the real trace, edit `/work` files and permissions, run real counterfactuals with side-by-side divergence pinning, and replay the command story. The original deterministic permission experiment remains available under **Permission lab**.
 
 ![3D walkthrough of a real cat, sort, and wc pipeline, showing labeled processes, shared pipes, and a highlighted write through the kernel to the terminal.](docs/images/program-walkthrough.png)
 
@@ -51,26 +51,33 @@ The runtime currently limits a run to 60 seconds, 20,000 trace events / 8 MiB of
 
 ## Walk inside
 
-Run `cat hello.txt`, then choose **Replay command story**. **Walk inside** places the camera on the board; drag to look around, use W A S D or arrow keys to move, and Q / E to change height. Escape returns to the overview. Native movement buttons also work on touch screens. **Expand** opens the interior full screen. You can orbit and zoom in overview mode, jump to a named region, or choose a recorded PID under **Follow process**.
+Run `cat hello.txt`, then choose **Replay command story**. **Walk inside** places the camera on the board; drag to look around, use W A S D or arrow keys to move, and Q / E to change height. Escape returns to the overview. Native movement buttons also work on touch screens. **Expand** opens the interior full screen. You can orbit and zoom in overview mode, jump to a named region, choose a recorded PID under **Follow process**, or **click any 3D pod, file tower, pipe, memory rack, or zone** (or its label) to jump to its latest event and filter the trace.
 
-The scene places observed processes, file paths, and pipes in an illustrative computer interior. A successful read highlights **file → kernel → process**, and a terminal write highlights **process → kernel → terminal**, with the actual byte count and strace's truncated decoded payload. EOF and failed calls do not animate bytes. Pipelines connect processes using shared pipe IDs from the actual trace; the visualization does not assume that one write matches one read. Positions, scale, hardware shapes, memory blocks and particle paths are symbolic. No CPU internals or literal memory contents are inferred.
+The scene places observed processes (with parent → child fork/clone conduits), file paths, pipes, and active `mmap`/`brk` memory activity in an illustrative computer interior. A successful read highlights **file → kernel → process**, a terminal write highlights **process → kernel → terminal**, and signal delivery highlights **kernel → process**, with actual byte counts and strace's truncated decoded payload. EOF and failed calls do not animate bytes. Pipelines connect processes using shared pipe IDs from the actual trace; the visualization does not assume that one write matches one read. Positions, scale, hardware shapes, and particle paths are symbolic. No CPU internals or literal memory contents are inferred.
 
 **Command story** groups routine setup and library calls. Uncheck it to inspect the full trace. **Replay command story** visits the meaningful recorded events at the selected speed; **Pause replay**, manual timeline inspection, and new runs cancel pending replay steps. Replay does not rerun the command or pause Linux execution. The terminal retains the run's output independently of the selected observation.
 
 **Save trace** downloads a JSON recording; **Open recording** validates and reopens it locally without executing the saved command. This works even when the local command runtime is unavailable. Saved terminal output is labeled separately from a running PTY. Recordings are limited to 24 MiB and the runtime's event/output limits.
 
-WebGL is required for the 3D interior. If graphics cannot initialize, the accessible process panels, trace inspector, recording import and replay remain available. Reduced motion keeps transfer markers stationary. The scene displays up to 12 process pods, 7 file towers and 8 pipes; all retained observations remain in the trace. Movement is a free camera without physical collision simulation.
+WebGL is required for the 3D interior. If graphics cannot initialize, the accessible process panels, trace inspector, recording import and replay remain available. Reduced motion removes ring rotation and keeps transfer markers stationary. The dynamic bays scale cleanly up to 48 process pods, 28 file towers, and 20 pipes (with overflow badges if a trace exceeds that); screen-space label de-overlapping and distance LOD keep dense graphs readable. Movement is a free camera without physical collision simulation.
+
+## Counterfactuals, workspace & guided experiments
+
+- **Real Trace Diffing & Fault Injection:** Click **Pin baseline** (or **Pin baseline & inject ... here** inside the inspector for any `openat`, `read`, `write`, `mmap`, `clone`, or `socket` call) to compare two real Linux runs side by side. Normalized PIDs (`P1`, `P2`…), pipe IDs, PTY paths, and hex addresses let the diff pin the **first behavioral divergence** (or report **No behavioral divergence**) while letting you toggle the 3D view between Run A and Run B. Allowlisted `strace -e inject=...` error and `delay_enter` controls let you test real failure and latency paths safely.
+- **Workspace `/work` Editor:** Open the **Workspace `/work` Editor** drawer to create, edit, delete, or `chmod` files (`0644`, `0244`, `0755`, or individual owner/group/other bits) before running a command. Enable **Keep `/work` changes across runs** to persist regular files modified inside `/work` across consecutive runs, or click **Reset defaults** for a clean slate.
+- **Guided Experiments:** Open **Guided Experiments** for five hands-on real-Linux walkthroughs (*Permission Denied in Real Linux*, *Pipeline & Shared Pipe Anatomy*, *Virtual Memory & Library Loading*, *Fault Injection: Slow Disk Read*, and *Signals & Process Termination*) with live trace-backed verification checklists.
 
 ## Inspect the recording
 
-- The terminal streams real PTY output. strace follows the shell and its descendants.
-- The spatial panels reconstruct observations up to the selected event. Files and descriptors show last observed information; this is not a filesystem browser or a full kernel snapshot.
+- The terminal streams real PTY output. `strace -f -q -tt -T -s 160 -yy` follows the shell and its descendants, capturing microsecond timestamps, per-syscall kernel durations, and signal deliveries (`SIGCHLD`, `SIGTERM`, `SIGPIPE`, etc.).
+- The spatial panels reconstruct observations up to the selected event: process ancestry, files and descriptors (tagged `stdio`, `inherited`, `opened`, `pipe`, or `dup`), and active virtual memory regions reconstructed from observed `mmap`, `mprotect`, `munmap`, and `brk` calls.
+- A **Timing & Signals** telemetry bar highlights total syscall time, peak mapped bytes, top slowest-call hotspots (clickable to jump directly to the call), and delivered signals.
 - **Pause view** freezes the selected observation. The command continues to execute. **First event**, **Next event**, the event slider, and trace rows inspect the recording. **Follow live** returns to the newest observation.
-- Filters show process, file, I/O, memory, network, or other calls, and errors. Errors can be ordinary program probes; an `ENOENT` event does not necessarily mean the command failed.
+- Filters show process, file, I/O, memory, network, signal, or other calls, errors, or a focused 3D entity. Errors can be ordinary program probes; an `ENOENT` event does not necessarily mean the command failed.
 - The list renders at most 100 matching rows at once. The slider and step controls can reach every retained event.
 - **Save trace** downloads the recorded events, original command, and raw terminal output chunks as JSON.
 
-These are real observations, not deterministic model transitions. PIDs, addresses, scheduling and event order can change between runs. The trace parser joins interleaved unfinished/resumed calls by PID and records completed calls and exit notifications. strace truncates decoded strings to 160 bytes. CPU instructions, application variables, every memory access, and syscall-entry breakpoints are outside this view. Memory blocks are explicitly a symbolic activity indicator. The live runtime has no checkpoint forks or time travel.
+These are real observations, not deterministic model transitions. PIDs, addresses, scheduling and event order can change between runs. The trace parser joins interleaved unfinished/resumed calls by PID and records completed calls, signals, and exit notifications. strace truncates decoded strings to 160 bytes. CPU instructions, application variables, every memory access, and syscall-entry breakpoints are outside this view. The live runtime has no live checkpoint pause/resume or time travel.
 
 ## Permission lab
 
@@ -84,7 +91,7 @@ npm run typecheck
 npm run build
 ```
 
-The 20 runtime, controller, parser, server, projection, and recording tests cover modeled outcomes, checkpoint isolation, actual pipelines and file writes, Python, command-not-found, interactive PTY input and resize, process cancellation, fresh-run isolation, host environment and network separation, PID-aware parsing, process reconstruction, local HTTP/WebSocket origin and token checks, real-trace pipe/byte projections, story grouping, recording validation, and replay cancellation. Sandbox integration tests are explicitly skipped if prerequisites are missing; they ran on the development machine.
+The 27 runtime, controller, parser, server, projection, diff, and recording tests cover modeled outcomes, checkpoint isolation, actual pipelines and file writes, Python, command-not-found, interactive PTY input and resize, process cancellation, fresh-run isolation, host environment and network separation, PID-aware parsing with `-tt -T` timings and signals, virtual memory region tracking, process reconstruction, local HTTP/WebSocket origin and token checks, real-trace pipe/byte projections, 3D entity pick matching, normalized real-trace diffing, allowlisted fault injection and workspace validation, story grouping, recording validation, and replay cancellation. Sandbox integration tests are explicitly skipped if prerequisites are missing; they ran on the development machine.
 
 With `agent-browser` and its Chromium installed, keep the app running in another terminal:
 
@@ -92,6 +99,7 @@ With `agent-browser` and its Chromium installed, keep the app running in another
 npm run test:browser:world
 npm run test:browser:live
 npm run test:browser
+npm run test:browser:phase2
 # For a different port:
 BASE_URL=http://127.0.0.1:3401/ npm run test:browser:live
 ```
@@ -100,9 +108,9 @@ The world smoke test verifies WebGL rendering, real byte routes, keyboard walkin
 
 ## Code map
 
-- `server/`: loopback HTTP/WebSocket server, bubblewrap lifecycle, Python PTY transport, strace parser.
-- `src/world/`: Three.js interior, trace-to-world projection, story replay, and recording import.
-- `src/live/`: real-terminal UI, trace types, observed process/file reconstruction, inspector.
+- `server/`: loopback HTTP/WebSocket server, bubblewrap lifecycle with allowlisted fault injection & workspace sync, Python PTY transport, strace `-tt -T` & signal parser.
+- `src/world/`: Three.js interactive interior, trace-to-world projection, normalized real-trace diffing (`diff.ts`), story replay, and recording import.
+- `src/live/`: real-terminal UI, trace types, observed process/FD/memory/timing reconstruction, comparison view (`compare.ts`), workspace editor (`workspace.ts`), guided experiments (`experiments.ts`).
 - `src/machine/`: pure deterministic fixture and stepper for the permission lab.
 - `src/session/`: model checkpoints, forks, divergence and playback cancellation.
 - `src/ui/`, `src/lab.ts`: permission lab rendering and browser controller.

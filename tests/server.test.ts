@@ -6,15 +6,26 @@ import { WebSocket } from "ws";
 import { createAppServer } from "../server/index.ts";
 import { availability, runSandbox } from "../server/sandbox.ts";
 import { deriveWorld } from "../src/world/model.ts";
-import type { ServerMessage, Syscall } from "../src/live/types.ts";
+import type {
+  FaultInjection,
+  ServerMessage,
+  Syscall,
+  WorkspaceFile,
+} from "../src/live/types.ts";
 
 const ready = availability() === "";
-function execute(command: string, input?: string, stopWhenReady = false) {
+function execute(
+  command: string,
+  input?: string,
+  stopWhenReady = false,
+  options: { fault?: FaultInjection | null; files?: WorkspaceFile[] | null } = {},
+) {
   return new Promise<{
     output: string;
     events: Syscall[];
     code: number;
     reason: string;
+    workspace?: WorkspaceFile[];
   }>((resolve, reject) => {
     let output = "";
     const events: Syscall[] = [];
@@ -45,10 +56,12 @@ function execute(command: string, input?: string, stopWhenReady = false) {
             events,
             code: message.code,
             reason: message.reason,
+            workspace: message.workspace,
           });
         }
       },
       () => {},
+      options,
     );
   });
 }
@@ -130,6 +143,46 @@ test(
     const fresh = await execute("test ! -e transient.txt && cat hello.txt");
     assert.equal(fresh.code, 0);
     assert.equal(fresh.output, "hello\r\n");
+  },
+);
+
+test(
+  "custom workspace modes, syscall timing, signals, and strace fault injection work end to end",
+  { skip: !ready, timeout: 15000 },
+  async () => {
+    const denied = await execute("cat hello.txt", undefined, false, {
+      files: [{ name: "hello.txt", content: "secret\n", mode: 0o244 }],
+    });
+    assert.equal(denied.code, 1);
+    assert.match(denied.output, /Permission denied/);
+    assert.ok(
+      denied.events.some(
+        (e) =>
+          /^open/.test(e.name) &&
+          e.args.includes("hello.txt") &&
+          e.result.includes("EACCES"),
+      ),
+      "0244 file triggers real kernel EACCES",
+    );
+    assert.ok(
+      denied.events.some((e) => e.durationUs !== undefined && e.timestamp),
+      "strace -tt -T captures timestamps and microsecond durations",
+    );
+    assert.ok(
+      denied.workspace?.some((f) => f.name === "hello.txt" && f.mode === 0o244),
+      "workspace readback preserves file metadata even when owner-read is cleared",
+    );
+
+    const delayed = await execute("cat hello.txt", undefined, false, {
+      fault: { syscall: "read", delayMs: 80, when: 1 },
+    });
+    assert.equal(delayed.code, 0);
+    assert.ok(
+      delayed.events.some(
+        (e) => e.name === "read" && (e.durationUs ?? 0) >= 60_000,
+      ),
+      "strace fault injection applies real delay_enter latency",
+    );
   },
 );
 
